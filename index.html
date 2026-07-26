@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tidepool — a constant-product pool for a game economy</title>
+<meta name="description" content="A working x·y=k simulator for a three-resource game economy: swap, provide liquidity, and tune the seed, fee and drain cap before any of it touches an engine.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <h1>tide<span>pool</span></h1>
+  <p class="tagline">a constant-product pool for a three-resource game economy — <em>simulator, not a mockup</em></p>
+</header>
+
+<main>
+
+  <!-- ------------------------------------------------ swap -->
+  <section class="card swap">
+    <h2>Swap</h2>
+
+    <div class="leg">
+      <label for="from-amt">You pay</label>
+      <div class="row">
+        <input id="from-amt" type="number" min="0" step="1" value="500" inputmode="decimal">
+        <select id="from-res"></select>
+      </div>
+      <div class="sub" id="from-bal"></div>
+    </div>
+
+    <button id="flip" class="flip" title="Flip direction" aria-label="Flip direction">⇅</button>
+
+    <div class="leg">
+      <label for="to-amt">You receive</label>
+      <div class="row">
+        <input id="to-amt" type="text" readonly tabindex="-1">
+        <select id="to-res"></select>
+      </div>
+      <div class="sub" id="to-bal"></div>
+    </div>
+
+    <dl class="readout">
+      <div><dt>Rate</dt><dd id="r-rate">—</dd></div>
+      <div><dt>Price impact</dt><dd id="r-impact">—</dd></div>
+      <div><dt>Minimum received</dt><dd id="r-min">—</dd></div>
+      <div><dt>Fee</dt><dd id="r-fee">—</dd></div>
+    </dl>
+
+    <p id="swap-note" class="note hidden"></p>
+    <button id="do-swap" class="primary">Swap</button>
+  </section>
+
+  <!-- ------------------------------------------------ pool -->
+  <section class="card">
+    <h2>The pool</h2>
+    <table id="reserves"><tbody></tbody></table>
+
+    <h3>Prices</h3>
+    <ul id="prices" class="prices"></ul>
+
+    <h3>Your liquidity</h3>
+    <p class="sub" id="lp-summary">—</p>
+    <div class="row gap">
+      <input id="lp-amt" type="number" min="0" step="1" value="1000" inputmode="decimal">
+      <button id="lp-add">Deposit</button>
+      <button id="lp-rm">Withdraw all</button>
+    </div>
+    <p id="lp-note" class="note hidden"></p>
+    <p class="note">Deposits are taken in proportion to the current reserves — the box sets the wood leg, and the rest follows. Fees stay in the pool, so shares appreciate.</p>
+  </section>
+
+  <!-- ------------------------------------------------ parameters -->
+  <section class="card">
+    <h2>Parameters</h2>
+    <p class="note">The reason this exists: these are the numbers that have to be decided, and guessing is worse than watching.</p>
+
+    <div class="params">
+      <label>Seed wood <input id="p-wood" type="number" min="1" value="4000"></label>
+      <label>Seed stone <input id="p-stone" type="number" min="1" value="4000"></label>
+      <label>Seed gold <input id="p-gold" type="number" min="1" value="1800"></label>
+      <label>Fee (bps) <input id="p-fee" type="number" min="0" max="1000" value="30"></label>
+      <label>Max drain per swap (%) <input id="p-cap" type="number" min="1" max="100" value="30"></label>
+      <label>Slippage tolerance (%) <input id="p-slip" type="number" min="0" max="50" value="1"></label>
+    </div>
+
+    <div class="row gap">
+      <button id="reseed">Reseed pool</button>
+      <button id="preset-prod">Production ratio 40:40:18</button>
+      <button id="preset-flat">Flat 1:1:1</button>
+    </div>
+    <p class="note">Production in the source game is 40 / 40 / 18 per hour. Seeding flat prices gold below its scarcity, so the opening move is to drain the gold side — try it.</p>
+  </section>
+
+  <!-- ------------------------------------------------ simulate -->
+  <section class="card">
+    <h2>Simulate a day</h2>
+    <p class="note">Does a pool seeded this way equilibrate, or drain one-sided? Most players convert surplus into their bottleneck; a minority sell back once it gets dear. That mix decides it.</p>
+
+    <div class="params">
+      <label>Trades <input id="s-trades" type="number" min="1" max="5000" value="200"></label>
+      <label>Typical size <input id="s-size" type="number" min="1" value="400"></label>
+      <label>Chasing gold (%) <input id="s-bias" type="number" min="0" max="100" value="70"></label>
+      <label>Arb at (× seed price) <input id="s-arb" type="number" min="1" step="0.05" value="1.35"></label>
+      <label>Seed (rng) <input id="s-seed" type="number" min="0" value="42"></label>
+    </div>
+
+    <div class="row gap">
+      <button id="run-sim" class="primary">Run</button>
+      <button id="apply-sim">Apply result to pool</button>
+    </div>
+
+    <canvas id="chart" width="640" height="160" aria-label="Gold price over the simulated day"></canvas>
+    <dl class="readout" id="sim-out"></dl>
+  </section>
+
+</main>
+
+<footer>
+  <p>Pure <code>x·y=k</code>, three reserves, pairwise curves. The maths lives in
+  <a href="amm.js">amm.js</a> with no DOM and no dependencies, so whatever survives
+  tuning here can be lifted into a game engine unchanged.</p>
+  <p>State is yours alone — held in <code>localStorage</code>, never sent anywhere.</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
