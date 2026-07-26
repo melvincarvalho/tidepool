@@ -30,12 +30,24 @@ export function spot(reserves, from, to) {
 export function quote(reserves, from, to, amountIn, opts = {}) {
   const feeBps = opts.feeBps ?? 30;        // 0.30%
   const maxOutFrac = opts.maxOutFrac ?? 0.30; // no swap may drain more than this share
+  const floor = opts.floor;                // absolute per-resource reserve floor
   const spotPrice = spot(reserves, from, to);
 
-  // Largest input whose output stays inside the drain cap. Derived from
-  // out = Rout * dxf/(Rin + dxf) <= Rout * maxOutFrac.
+  // Two separate ceilings on how much may leave.
+  //
+  // The per-swap drain cap stops one trade moving the price absurdly, but it
+  // is proportional, so it cannot stop a sustained one-way flow — 0.7^n still
+  // reaches zero. The floor is what actually protects a reserve, because it is
+  // measured against the seeded amount rather than what is left.
+  const byCap = reserves[to] * maxOutFrac;
+  const byFloor = floor ? Math.max(0, reserves[to] - floor[to]) : Infinity;
+  const maxOut = Math.min(byCap, byFloor);
+
+  // Largest input whose output stays inside that ceiling. From
+  // out = Rout * dxf / (Rin + dxf), solved for dxf, then undoing the fee.
   const f = 1 - feeBps / 10000;
-  const maxIn = f > 0 ? (reserves[from] * maxOutFrac) / (1 - maxOutFrac) / f : 0;
+  const headroom = reserves[to] - maxOut;
+  const maxIn = f > 0 && headroom > 0 ? (maxOut * reserves[from]) / headroom / f : 0;
 
   const capped = amountIn > maxIn;
   const used = capped ? maxIn : amountIn;
@@ -49,6 +61,8 @@ export function quote(reserves, from, to, amountIn, opts = {}) {
     effPrice,
     spotPrice,
     capped,
+    // Which ceiling bit, so a caller can explain itself.
+    cappedBy: !capped ? null : (byFloor < byCap ? 'floor' : 'cap'),
     maxIn,
     used,
   };
@@ -129,7 +143,10 @@ export function shareValue(reserves, totalShares, shares) {
 export function simulate(reserves, opts = {}) {
   const trades = opts.trades ?? 200;
   const size = opts.size ?? 400;          // typical trade, in units
-  const goldBias = opts.goldBias ?? 0.7;  // share of traders chasing gold
+  // 0.40 is not a guess: it is the value at which this synthetic mix lands on
+  // the same equilibrium (drift 1.01) that a week of the real Tideholm season
+  // produces when driven by actual production and actual build costs.
+  const goldBias = opts.goldBias ?? 0.40; // share of traders chasing gold
   const arbAt = opts.arbAt ?? 1.35;       // sell back once gold is this dear vs its seed price
   const rand = opts.rand ?? Math.random;
   const seedPrice = spot(reserves, 'wood', 'gold');

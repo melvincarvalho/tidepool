@@ -17,27 +17,73 @@ at fixed ratios. A pool is more interesting: prices move with scarcity, deep
 reserves make trade cheap and thin ones make it expensive, and players who
 supply liquidity earn from the ones who use it.
 
-But an AMM is all parameters, and the wrong ones are only obvious in motion. A
-pool of 100 of each resource sounds reasonable until you notice that a single
-hour of one island's wood production moves the price by 1,367%. So this exists
-to make three decisions observable:
+But an AMM is all parameters, and the wrong ones are only obvious in motion.
+Hit **Run** in the simulate panel to play a day of trading against whatever
+seed is loaded, and see whether it equilibrates or drains one-sided.
 
-| Decision | Why it bites |
+## What tuning against the real season showed
+
+The defaults here are not chosen by hand. They come from replaying a week of
+the live Tideholm world — 82 islands at their actual building levels, with
+demand taken from the cost of every building and unit that has actually been
+paid for — against the pool.
+
+Three findings, in order of how much they changed the design.
+
+**1. Gold is over-produced, so the pool is a gold sink.** Gold is 17.3% of what
+the world produces but only 10.4% of what it spends, because buildings and
+units are overwhelmingly priced in wood and stone. The vaults agree: 16.0M gold
+sitting against 5.0M wood and 6.0M stone. So a pool prices gold *below* wood,
+and the fair rate is about **1 gold = 0.6 wood** — not the 2.22 the base
+production rates imply.
+
+Two independent methods landed within 6% of each other:
+
+| Method | 1 gold, in wood |
 |---|---|
-| **Seed reserves** | Seed flat 1:1:1 and gold is underpriced from the first minute — it is produced at 18/h against wood's 40/h, so the opening move is to drain the gold side. Seeding at the production ratio 40:40:18 starts at fair value. |
-| **Fee** | Too low and liquidity providers are not paid for the risk; too high and nobody trades. 0.3% is Uniswap's default and a reasonable prior, not an answer. |
-| **Max drain per swap** | Without a cap, one whale empties a side and every later trade is priced against a broken pool. The cap converts that into a clamped order and a visible message. |
+| Analytic — value as demand ÷ supply, per resource | 0.586 |
+| Empirical — a week of the real economy, from four different starting ratios | 0.62 |
 
-Hit **Run** in the simulate panel to play a day of plausible trading against
-whatever seed is loaded, and see whether it equilibrates or drains one-sided.
+**2. The seed ratio matters much less than expected.** Started at 1:1:1,
+2.22:1, 8:1 and 20:1, the price converged on ~0.62 within a week every time.
+The economy drags it there regardless. Seeding at the tuned ratio is worth
+doing — drift 1.06× against 0.28× for the base rates — but a wrong seed
+self-corrects rather than breaking anything.
+
+**3. A per-swap drain cap does not protect a reserve, and a reserve floor
+does.** With everyone dumping gold and buying stone, the pool gets stripped:
+
+| Remedy | Stone left after a week |
+|---|---|
+| Deeper pool — 8 hours of world production (16.6M units) | 0.6% |
+| Bigger fee — 10%, which barely moved the trade count | 0.0% |
+| **Reserve floor at 25% of the seeded amount** | **25.0%** |
+
+The cap is proportional, so it slows a single trade but cannot stop a sustained
+one-way flow — 0.7ⁿ still reaches zero, and over ~10,500 trades it does. The
+floor is measured against the *seeded* amount instead of what is left, which is
+why it holds. It is also the honest signal: when a reserve parks on its floor,
+the pool is telling you the economy is lopsided.
+
+That last point is a Tideholm balance finding as much as a pool finding. A pool
+would work; it would also spend most of its life pinned against the gold side,
+until gold production or gold costs are rebalanced.
 
 ## What is in here
 
 ```
-amm.js       the maths — pure, no DOM, no clock, no dependencies
-app.js       UI wiring: DOM ⇄ amm.js, plus localStorage
-index.html   the page
-style.css    parchment and brass, Uniswap's shapes
+amm.js                   the maths — pure, no DOM, no clock, no dependencies
+app.js                   UI wiring: DOM ⇄ amm.js, plus localStorage
+index.html               the page
+style.css                parchment and brass, Uniswap's shapes
+tune-against-season.mjs  where the defaults came from — re-derives them from a real world.json
+```
+
+The tuning script is committed so the numbers above can be checked rather than
+taken on trust:
+
+```sh
+WORLD=path/to/world.json node tune-against-season.mjs
 ```
 
 `amm.js` is deliberately isolated so that whatever survives tuning here can be
@@ -46,9 +92,14 @@ lifted into a game engine unchanged and unit-tested on the way:
 ```js
 import { quote, applySwap, addLiquidity, simulate } from './amm.js';
 
-const pool = { wood: 4000, stone: 4000, gold: 1800 };
+const pool = { wood: 4000, stone: 3600, gold: 6800 };
 quote(pool, 'wood', 'gold', 500);
-// { out: 199.5, impact: 0.13, effPrice: 2.51, spotPrice: 2.22, capped: false, ... }
+// { out: 754.6, impact: 0.13, effPrice: 0.66, spotPrice: 0.59, capped: false, ... }
+
+// A floor is per-resource and absolute, so callers decide what it is measured
+// against — here, 25% of the seeded amount.
+quote(pool, 'gold', 'stone', 99999, { floor: { wood: 1000, stone: 900, gold: 1700 } });
+// { out: 1080, capped: true, cappedBy: 'floor'|'cap', used: ..., ... }
 ```
 
 Three resources share one pool, but a swap only ever touches the two reserves

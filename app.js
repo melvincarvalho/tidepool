@@ -9,8 +9,11 @@ import {
 const $ = (id) => document.getElementById(id);
 const KEY = 'tidepool.v1';
 
-const SEED = { wood: 4000, stone: 4000, gold: 1800 };
-const WALLET = { wood: 3000, stone: 3000, gold: 600 };
+// Tuned against a week of the live Tideholm season rather than the base
+// production rates. Ratio 1.00 : 0.90 : 1.71, which prices gold at 0.59 wood.
+// See the README for how that number was arrived at twice, independently.
+const SEED = { wood: 4000, stone: 3600, gold: 6800 };
+const WALLET = { wood: 3000, stone: 3000, gold: 3000 };
 
 const LABEL = { wood: '🪵 Wood', stone: '🪨 Stone', gold: '🪙 Gold' };
 
@@ -24,7 +27,10 @@ function fresh() {
     wallet: { ...WALLET },
     from: 'wood',
     to: 'gold',
-    params: { feeBps: 30, capPct: 30, slipPct: 1 },
+    // floorPct is measured against the seeded amount, not what is left, so it
+    // is the only one of these that survives a sustained one-way flow.
+    params: { feeBps: 30, capPct: 30, slipPct: 1, floorPct: 25 },
+    seeded: { ...SEED },
   };
 }
 
@@ -51,10 +57,16 @@ function save() {
   }
 }
 
-const swapOpts = () => ({
-  feeBps: state.params.feeBps,
-  maxOutFrac: state.params.capPct / 100,
-});
+const swapOpts = () => {
+  const f = state.params.floorPct / 100;
+  return {
+    feeBps: state.params.feeBps,
+    maxOutFrac: state.params.capPct / 100,
+    floor: f > 0
+      ? Object.fromEntries(RESOURCES.map((r) => [r, (state.seeded?.[r] ?? 0) * f]))
+      : undefined,
+  };
+};
 
 // ------------------------------------------------------------------ format
 
@@ -154,6 +166,17 @@ function renderQuote() {
   if (short) {
     note.textContent = `You only hold ${fmt(state.wallet[from])} ${from}.`;
     note.className = 'note bad';
+  } else if (q.cappedBy === 'floor' && q.out <= 0) {
+    note.textContent =
+      `The ${to} reserve is sitting on its ${state.params.floorPct}% floor, so none is for sale. ` +
+      `Lower the floor, or sell ${to} back into the pool to refill it.`;
+    note.className = 'note bad';
+  } else if (q.capped && q.cappedBy === 'floor') {
+    note.textContent =
+      `Clamped to ${fmt(q.used)} ${from}: the ${to} reserve is at its floor of ` +
+      `${state.params.floorPct}% of the seeded amount. Without this the pool would be stripped of ${to} entirely — ` +
+      `a proportional per-swap cap cannot stop a sustained one-way flow.`;
+    note.className = 'note warn';
   } else if (q.capped) {
     note.textContent =
       `Clamped to ${fmt(q.used)} ${from}: no single swap may take more than ` +
@@ -166,8 +189,8 @@ function renderQuote() {
     note.className = 'note hidden';
   }
 
-  btn.disabled = !(amt > 0) || short;
-  btn.textContent = q.capped && !short ? `Swap ${fmt(q.used)} ${from} (capped)` : 'Swap';
+  btn.disabled = !(amt > 0) || short || q.out <= 0;
+  btn.textContent = q.capped && !short && q.out > 0 ? `Swap ${fmt(q.used)} ${from} (capped)` : 'Swap';
 }
 
 function render() {
@@ -262,15 +285,17 @@ function readParams() {
   state.params.feeBps = Math.max(0, Number($('p-fee').value) || 0);
   state.params.capPct = Math.min(100, Math.max(1, Number($('p-cap').value) || 30));
   state.params.slipPct = Math.max(0, Number($('p-slip').value) || 0);
+  state.params.floorPct = Math.min(90, Math.max(0, Number($('p-floor').value) || 0));
 }
 
-for (const id of ['p-fee', 'p-cap', 'p-slip']) {
+for (const id of ['p-fee', 'p-cap', 'p-slip', 'p-floor']) {
   $(id).addEventListener('input', () => { readParams(); save(); renderQuote(); });
 }
 
 function reseed(seed) {
   readParams();
   state.reserves = { ...seed };
+  state.seeded = { ...seed };   // the floor is measured against this, not the current reserves
   state.totalShares = Math.sqrt(seed.wood * seed.stone) || 1;
   state.myShares = 0;
   state.wallet = { ...WALLET };
@@ -292,6 +317,7 @@ function preset(w, s, g) {
   reseed({ wood: w, stone: s, gold: g });
 }
 
+$('preset-tuned').addEventListener('click', () => preset(4000, 3600, 6800));
 $('preset-prod').addEventListener('click', () => preset(4000, 4000, 1800));
 $('preset-flat').addEventListener('click', () => preset(4000, 4000, 4000));
 
@@ -398,6 +424,10 @@ function drawChart(sim) {
 $('p-fee').value = state.params.feeBps;
 $('p-cap').value = state.params.capPct;
 $('p-slip').value = state.params.slipPct;
+$('p-floor').value = state.params.floorPct;
+$('p-wood').value = state.seeded.wood;
+$('p-stone').value = state.seeded.stone;
+$('p-gold').value = state.seeded.gold;
 fillSelects();
 render();
 drawChart(null);

@@ -73,34 +73,44 @@
   <!-- ------------------------------------------------ parameters -->
   <section class="card">
     <h2>Parameters</h2>
-    <p class="note">The reason this exists: these are the numbers that have to be decided, and guessing is worse than watching.</p>
+    <p class="note">The reason this exists: these are the numbers that have to be decided, and guessing is worse than watching. The defaults are tuned against a week of the live season, not chosen by hand.</p>
 
     <div class="params">
       <label>Seed wood <input id="p-wood" type="number" min="1" value="4000"></label>
-      <label>Seed stone <input id="p-stone" type="number" min="1" value="4000"></label>
-      <label>Seed gold <input id="p-gold" type="number" min="1" value="1800"></label>
+      <label>Seed stone <input id="p-stone" type="number" min="1" value="3600"></label>
+      <label>Seed gold <input id="p-gold" type="number" min="1" value="6800"></label>
       <label>Fee (bps) <input id="p-fee" type="number" min="0" max="1000" value="30"></label>
       <label>Max drain per swap (%) <input id="p-cap" type="number" min="1" max="100" value="30"></label>
+      <label>Reserve floor (% of seed) <input id="p-floor" type="number" min="0" max="90" value="25"></label>
       <label>Slippage tolerance (%) <input id="p-slip" type="number" min="0" max="50" value="1"></label>
     </div>
 
     <div class="row gap">
       <button id="reseed">Reseed pool</button>
-      <button id="preset-prod">Production ratio 40:40:18</button>
+      <button id="preset-tuned">Tuned 1 : 0.90 : 1.71</button>
+      <button id="preset-prod">Base rates 40:40:18</button>
       <button id="preset-flat">Flat 1:1:1</button>
     </div>
-    <p class="note">Production in the source game is 40 / 40 / 18 per hour. Seeding flat prices gold below its scarcity, so the opening move is to drain the gold side — try it.</p>
+    <p class="note"><b>The seed matters less than it looks.</b> Driven by the real season, the price converges on
+    1 gold ≈ 0.6 wood within a week whether it starts at 1:1:1, 2.22:1, 8:1 or 20:1 — the economy drags it there
+    regardless. Seeding at the tuned ratio just means starting where it ends up (drift 1.06× against 0.28× for
+    the base rates).</p>
+    <p class="note"><b>The floor is the parameter that actually matters.</b> Gold is 17.3% of what the world
+    produces but only 10.4% of what it spends, so everyone dumps gold and buys stone. Neither a deeper pool
+    (8 hours of world production still ends with 0.6% of its stone) nor a bigger fee (10% barely changed the
+    trade count) stops that. Only a floor measured against the seeded amount does — because the per-swap drain
+    cap is proportional, and 0.7<sup>n</sup> still reaches zero.</p>
   </section>
 
   <!-- ------------------------------------------------ simulate -->
   <section class="card">
     <h2>Simulate a day</h2>
-    <p class="note">Does a pool seeded this way equilibrate, or drain one-sided? Most players convert surplus into their bottleneck; a minority sell back once it gets dear. That mix decides it.</p>
+    <p class="note">Does a pool seeded this way equilibrate, or drain one-sided? Most players convert surplus into their bottleneck; a minority sell back once it gets dear. That mix decides it. <b>40% is calibrated, not guessed</b> — it is the value at which this synthetic mix lands on the same equilibrium a week of the real season produces.</p>
 
     <div class="params">
       <label>Trades <input id="s-trades" type="number" min="1" max="5000" value="200"></label>
       <label>Typical size <input id="s-size" type="number" min="1" value="400"></label>
-      <label>Chasing gold (%) <input id="s-bias" type="number" min="0" max="100" value="70"></label>
+      <label>Chasing gold (%) <input id="s-bias" type="number" min="0" max="100" value="40"></label>
       <label>Arb at (× seed price) <input id="s-arb" type="number" min="1" step="0.05" value="1.35"></label>
       <label>Seed (rng) <input id="s-seed" type="number" min="0" value="42"></label>
     </div>
